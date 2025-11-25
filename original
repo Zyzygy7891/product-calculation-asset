@@ -1,0 +1,874 @@
+var didResize;
+var honapok = ["január", "február", "március", "április", "május", "június", "július", "augusztus", "szeptember", "október", "november", "december"];
+var dats1 = '';
+var dats2 = '';
+var akciok = '';
+var aktivak = '';
+var path = '';
+var id = 0;
+var day = '';
+var yearmount = '';
+var mountday = '';
+var ellatas = '';
+var isbudavar = false;
+var calculateStorno = false;
+var akciostr = {
+    "100": "LM",
+    "101": "FM"
+};
+var aax;
+var aay;
+var month;
+var rooms = 0;
+var smartid = 0;
+var roomid = 0;
+var basePrice = 0;
+var basePriceStorno = 0.0;
+var positionx = 0;
+var discountAmount = 0;
+
+function initCalculate(d1, d2, akc, akt, p, i, d, b, y, m, cs) {
+    dats1 = d1;
+    dats2 = d2;
+    akciok = akc;
+    aktivak = akt;
+    path = p;
+    id = i;
+    day = d;
+    isbudavar = b;
+	calculateStorno = cs;
+    yearmount = y;
+    mountday = m;
+    if (day != '') {
+        refresh(day, 0);
+        refresh(day, yearmount);
+        $('#' + mountday).trigger('click');
+    } else {
+        refresh(0, 0);
+        checkDisabledDays();
+    }
+}
+
+function refresh(_x1, _x2) {
+    var x1 = _x1,
+        x2 = _x2;
+    if (x1 == 0) {
+        x1 = "" + $('#phlist li').get(0).id;
+    }
+    if (x1 == -1) {
+        x1 = aax;
+    } else {
+        aax = x1;
+    }
+    $('.fbisCarousel li, .fbisCarousel2 li').hide();
+    for (var i = 0, len = dats1[x1].length; i < len; i++) {
+        $(dats1[x1][i]).show();
+    }
+    if (x2 == 0) {
+        x2 = dats1[x1][0].id;
+        $(dats1[x1][0]).addClass('selected');
+    }
+    aay = x2;
+    for (var i = 0, len = dats2[x1][x2].length; i < len; i++) {
+        var $elem = $(dats2[x1][x2][i]),
+            id = parseInt(dats2[x1][x2][i].id.substring(2) / 100);
+        if (id < 10) id = '0' + id;
+        var napiakcio = akciok[x2.substring(4, 8) + id];
+        $elem.show(0).find('.ym').text(x2.substring(2, 6) + '.' + x2.substring(6, 8) + '.');
+        if (aktivak != 0 && aktivak[x2.substring(4, 8) + id + x1][0] == 0) {
+            $elem.addClass('full').find('.discount').text("az összes hely elkelt");
+        } else {
+            $elem.removeClass('full');
+            if (napiakcio[1]) {
+                var pr = (napiakcio[1] + '').replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+                if (napiakcio[0] > 0) {
+                    $elem.addClass('akcio').find('.discount').text(pr);
+                } else {
+                    $elem.removeClass('akcio').find('.discount').text(pr);
+                }
+            }
+        }
+    }
+}
+$(document).ready(function () {
+    var $phlistLi = $('#phlist li'),
+        $fbisCarouselLi = $('.fbisCarousel li');
+    $.ajaxSetup({
+        type: 'GET',
+        dataType: 'xml',
+        scriptCharset: 'utf-8',
+        contentType: 'application/x-www-form-urlencoded;charset=UTF-8',
+        timeout: 30000
+    });
+    $('#pricetable').on('click', '.leirasnyito', function () {
+        $(this).closest('tr').next('tr.price-description').slideToggle(0);
+    });
+    if (day != '') {
+        $phlistLi.first().addClass('selected');
+    }
+    $fbisCarouselLi.first().addClass('selected');
+    $('div.fbisCarousel').fbisCarousel({
+        noToDisplay: 5,
+        arrowSelector: 'div.extraarrows a'
+    });
+    $('div.fbisCarousel2').fbisCarousel({
+        noToDisplay: 5,
+        arrowSelector: 'div.extraarrows2 a'
+    });
+    $phlistLi.on('click', function () {
+        $('#dayslider ul, #monthslider ul').animate({
+            left: 0
+        }).data('index', 0);
+        $fbisCarouselLi.removeClass('selected');
+        $fbisCarouselLi.find('.day').removeClass('selected');
+        refresh(this.id, 0);
+    });
+    $fbisCarouselLi.on('click', function () {
+        $('#dayslider ul').animate({
+            left: 0
+        }).data('index', 0);
+        refresh(-1, this.id);
+    });
+    $fbisCarouselLi.on('click', 'a', function () {
+        $('.fbisCarousel li, .fbisCarousel2 li .day').removeClass('selected');
+        $(this).parent().addClass('selected');
+    });
+    $phlistLi.on('click', 'a', function () {
+        $('#phlist li.selected, .fbisCarousel2 li .day.selected').removeClass('selected');
+        $(this).parent().addClass('selected');
+    });
+    $('#kalkulacioarak').on('click', 'button.button-decrease, button.button-increase', function (e) {
+        e.preventDefault();
+        var self = $(this),
+            drivenInput = self.closest('td').find('.input-amount'),
+            inputMin = parseInt(drivenInput.data('min'), 10),
+            inputMax = parseInt(drivenInput.data('max'), 10),
+            inputStep = parseInt(drivenInput.data('step'), 10),
+            inputVal = parseInt(drivenInput.val()),
+            unitPrice = parseInt(drivenInput.data('unitprice'), 10),
+            finalPrice = 0,
+            selfRow = self.closest('tr'),
+            sInput = selfRow.find('td input[type=hidden][id^=s]'),
+            hInput = selfRow.find('td input[type=hidden][id^=h]'),
+            unitStornoPrice = Number(drivenInput.data('unitstornoprice')),
+            finalPriceCell = selfRow.find('td:last');
+        if (self.hasClass('button-decrease')) {
+            if (inputVal > inputMin) {
+                drivenInput.val(--inputVal);
+            }
+        } else {
+            if (inputVal < inputMax) {
+                drivenInput.val(++inputVal);
+            }
+        }
+        finalPrice = inputVal * unitPrice;
+        sInput.val(Number(unitStornoPrice * inputVal).toFixed(1));
+        hInput.val(finalPrice);
+        finalPriceCell.html(String(finalPrice).replace(/\B(?=(\d{3})+(?!\d))/g, "."));
+        calculate();
+    });
+    $('#kalkulacioarak').on('change', 'input.input-amount', function (e) {
+        var self = $(this),
+            inputMin = parseInt(self.data('min'), 10),
+            inputMax = parseInt(self.data('max'), 10),
+            inputStep = parseInt(self.data('step'), 10),
+            inputVal = parseInt(self.val(), 10),
+            unitPrice = parseInt(self.data('unitprice'), 10),
+            finalPrice = 0,
+            selfRow = self.closest('tr'),
+            sInput = selfRow.find('td input[type=hidden][id^=s]'),
+            hInput = selfRow.find('td input[type=hidden][id^=h]'),
+            unitStornoPrice = Number(self.data('unitstornoprice')),
+            finalPriceCell = selfRow.find('td:last');
+        if (inputVal < inputMin) {
+            self.val(inputMin);
+            inputVal = inputMin;
+        }
+        if (inputVal > inputMax) {
+            self.val(inputMax);
+            inputVal = inputMax;
+        }
+        finalPrice = inputVal * unitPrice;
+        sInput.val(Number(unitStornoPrice * inputVal).toFixed(1));
+        hInput.val(finalPrice);
+        finalPriceCell.html(String(finalPrice).replace(/\B(?=(\d{3})+(?!\d))/g, '.'));
+        calculate();
+    })
+
+    function throwAjaxError(_jqXHR, _textStatus, _errorThrown) {
+        if (_textStatus == 'timeout') {
+            alert("A szerver túlterhelt, kérjük látogasson vissza később");
+        } else {
+            if (_jqXHR.readyState == 0 || _jqXHR.status == 0) return;
+            if (_textStatus == 'error') {
+                alert("Valami váratlan hiba történt! (" + _errorThrown + ")");
+            }
+        }
+    }
+    $('.day').on('click', function () {
+        var self = $(this);
+        if (self.closest('li').hasClass('full')) {
+            return false;
+        }
+        $('.fbisCarousel2 li .day').removeClass('selected');
+        self.addClass('selected');
+        $('#datumbox .kalkulaciooverlay').show();
+        setTimeout(function () {
+            $('.kalkulacio-first').addClass('readystate');
+        }, 10);
+        $('.kalkulacio-third .kalkulaciooverlay').hide();
+        day = Math.round(parseInt(this.id.substring(2)) / 100);
+        $('#spinner1').show();
+        $('#ellatas LABEL').remove();
+        $.ajax({
+            url: path + '/restservices/scheme/catering?scheme=' + id + '&day=' + Math.round(aax / 100) + '&date=' + aay.substring(2) + day + '&b=' + isbudavar,
+            error: function (jqXHR, textStatus, errorThrown) {
+                throwAjaxError(jqXHR, textStatus, errorThrown);
+                refresh(aax, aay);
+                $('#spinner1').hide();
+                modosit1();
+            },
+            success: function (xml) {
+                var htmlInputs = '';
+                $(xml).find('catering').each(function () {
+                    var self = $(this),
+                        id = self.find('id').text(),
+                        value = self.find('value').text(),
+                        path = self.find('path').text();
+                    htmlInputs += '<label class="label_radio2" for="program' + id + '#' + path + '">'
+                        + '<input name="program" id="program' + id + '#' + path + '" value="' + id + '#' + path + '" type="radio">'
+                        + '<span class="state">' + value + '</span>'
+                        + '</label>';
+                });
+                $('#ellatas').html(htmlInputs);
+                $('#spinner1').hide();
+                $('.supradios .label_radio2 input').on('click', function () {
+                    var amit = $(this).closest('label').text();
+                    if ($(this).is(':checked')) {
+                        $('.kalkulacio-second .kalkulaciooverlay, #spinner1').show();
+                        smartid = this.value.split('#')[0];
+                        ellatas = this.value.split('#')[1];
+                        $.ajax({
+                            url: path + '/restservices/scheme/rooms?id=' + smartid + '&b=' + isbudavar,
+                            error: function (jqXHR, textStatus, errorThrown) {
+                                throwAjaxError(jqXHR, textStatus, errorThrown);
+                                $('#spinner1').hide();
+                                modosit2();
+                            },
+                            success: function (xml) {
+                                var htmlOptions = '';
+                                $(xml).find('room').each(function () {
+                                    var self = $(this),
+                                        id = self.find('id').text(),
+                                        name = self.find('name').text(),
+                                        child = self.find('child').text(),
+                                        adult = self.find('adult').text();
+                                    htmlOptions += '<option value="roomid=' + id + '&child=' + child + '&adult=' + adult + '">' + name + '</option>';
+                                });
+                                var optionsList = $(htmlOptions).get().sort(function (a, b) {
+                                    return a.textContent.toLowerCase().localeCompare(b.textContent.toLowerCase());
+                                });
+                                optionsList.unshift($('<option value=0>Kérjük válasszon!</option>')[0]);
+
+                                $('#roomSelect').html(optionsList);
+                                setTimeout(function () {
+                                    $('.kalkulacio-second').addClass('readystate').find('.kalkulaciooverlay .readytext').text(amit);
+                                }, 10);
+                                $('#spinner1').hide();
+                                $('.kalkulacio-third').slideDown();
+                            }
+                        });
+                    }
+                    updateRoomSelect();
+                    $('.kalkulacio-second').slideDown();
+                });
+                $('.label_radio2').on('click', setupLabel2);
+            }
+        });
+        var d = new Date(parseInt(aay.substring(2, 6)), parseInt(aay.substring(6, 8)) - 1, day, 0, 0, 0);
+        var d2 = new Date(d);
+        d2.setDate(d2.getDate() + Math.round(aax / 100 - 1));
+        $('#datumbox .kalkulaciooverlay .readytext').text(String(d.getFullYear() + ". " + honapok[d.getMonth()] + " " + d.getDate() + ". - " + d2.getFullYear() + ". " + honapok[d2.getMonth()] + " " + d2.getDate() + ".").toLowerCase()).show();
+        $('.kalkulacio-second').slideDown();
+        setTimeout(function () {
+            $('.kalkulacio-first').addClass('readystate');
+        }, 10);
+    });
+    $('.roomselect').on('change', function () {
+        roomid = $('#roomSelect').val();
+        if (roomid === '0') return;
+        $('#respons-kalkulacioarak').show();
+        basePrice = 0;
+        basePriceStorno = 0.0;
+        $.ajax({
+            url: path + '/restservices/scheme/price?id=' + smartid + '&' + roomid + '&catering=' + encodeURIComponent(ellatas) + '&b=' + isbudavar,
+            error: function (jqXHR, textStatus, errorThrown) {
+                throwAjaxError(jqXHR, textStatus, errorThrown);
+                refresh(aax, aay);
+                $('#respons-kalkulacioarak').hide();
+                modosit3();
+            },
+            success: function (xml, status, response) {
+                var htmlTable = '',
+                    insuranceTable = '',
+                    sumDiscount = 0,
+                    pman = false,
+                    pman2 = false,
+                    pgroup = '',
+                    elementsNum = $(xml).find('price').length,
+                    isTG = document.querySelector('#foglalas input[name=tg]').value === "true";
+
+                function beautifyNum(n) {
+                    var N = String(n);
+                    return N.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+                }
+
+                function createRow(index, base, modifier) {
+                    function calculateDiscountEnd(date) {
+                        if (date) {
+                            var discountLastDate = new Date(date.toString());
+                            var yearMonth = document.getElementById('dayslider').getElementsByClassName('selected')[0].getElementsByClassName('ym')[0].textContent.replace(/[\.]/g, '-');
+                            var day = document.getElementById('dayslider').getElementsByClassName('selected')[0].getElementsByTagName('b')[0].textContent.replace(/[\.]/g, '');
+                            var selectedDate = new Date(yearMonth + day);
+                            return (selectedDate < discountLastDate ? selectedDate : discountLastDate).toLocaleDateString().replace(/\.$/, '');
+                        }
+                        return '';
+                    }
+                    var res = '',
+                        id = base.id || '',
+                        name = base.name || '',
+                        unit = base.unit || '',
+                        unitprice = base.unitprice || 0,
+                        catalogprice = base.catalogsum || 0,
+                        sum = base.sum || 0,
+                        sum_storno = base.sum_storno,
+                        amount = base.amount || 0,
+                        group = base.group || '',
+                        type = base.type || 0,
+                        groupname = base.groupname || '',
+                        mandatory = base.mandatory || false,
+                        description = base.description || '',
+                        descriptionlength = description.length,
+                        discountinfo = calculateDiscountEnd(base.discountInfo),
+                        selected = base.selected || false,
+                        divisible = base.divisible || false;
+                    var finalPrice = modifier.finalPrice || 0,
+                        className = modifier.className || '',
+                        applyTextDecoration = modifier.applyTextDecoration || false,
+                        calculateDiscountPrice = modifier.calculateDiscountPrice || 0,
+                        discountType = modifier.discountType || 0,
+                        priceDescription = base.priceDescription || '',
+                        finalName = applyTextDecoration ? '<strong>Kedvezményes ár:</strong> ' + name : name;
+                    if (base.type == -1 && id.charAt(0) === '@') return;
+                    if (!mandatory && !pman2) {
+                        res += '<tr class="tc-groupheader"><td colspan="5"><strong>Választható felárak, kedvezmények</strong></td></tr>';
+                        pman2 = true;
+                    }
+                    if (!pman && group == '@FACULT') {
+                        res += '<tr class="tc-groupheader"><td colspan="5"><strong>Fakultatív programok</strong></td></tr>';
+                        pman = true;
+                    }
+                    if (mandatory) {
+                        if (type != 2) {
+                            if (group.charAt(0) === '@' && (!className.length || className !== 'original-price')) {
+                                basePrice += parseInt(sum, 10);
+                                basePriceStorno = (parseFloat(basePriceStorno) + parseFloat(sum_storno)).toFixed(1);
+                            }
+                            if (type == 0) {
+                                if (group.charAt(0) === '@') {
+                                    res += '<tr class="' + className + (discountType ? ' discount-' + discountType : '') + (!index ? ' mainprice' : '') + '" >'
+                                        + '<td><div class="text-ellipsis">' + finalName + '</div>'
+                                        + (discountinfo.length && applyTextDecoration ? '<div class="text-ellipsis"><small class="small">A kedvezményes ár ' + discountinfo + '-ig érvényes!</small></div>' : discountType && applyTextDecoration ? '<div class="text-ellipsis"><small class="small">A kedvezményes ár visszavonásig érvényes!</small></div>' : '')
+                                        + (description ? '<button class="leirasnyito" type="button">info</button>' : '')
+                                        + '</td>'
+                                        + '<td>' + (unitprice ? beautifyNum((className !== 'original-price') ? unitprice : finalPrice) : '') + '</td>'
+                                        + '<td>' + (unitprice ? beautifyNum(unit) : '') + '</td>'
+                                        + '<td>' + (amount ? 'x' + amount : '') + '</td>'
+                                        + '<td data-originalprice="' + catalogprice + '"' + '><strong>' + beautifyNum(className !== 'original-price' ? (priceDescription.length ? priceDescription : (sum ? sum : 'Az ár tartalmazza')) : catalogprice) + '</strong></td>'
+                                        + '</tr>';
+                                } else {
+                                    res += '<tr class="price-detail-row">'
+                                        + '<td><span>' + name + '</span>'
+                                        + '</td>'
+                                        + '<td>' + beautifyNum(unitprice) + '</td>'
+                                        + '<td>' + beautifyNum(unit) + '</td>'
+                                        + '<td>' + 'x' + amount + '</td>'
+                                        + '<td>' + beautifyNum(sum) + '</td>'
+                                        + '</tr>';
+                                }
+                            } else {
+                                res += '<tr class="' + className + (discountType ? ' discount-' + discountType : '') + (!index ? ' mainprice' : '') + '" >'
+                                    + '<td><div class="text-ellipsis">' + finalName + '</div>'
+                                    + (discountinfo.length && applyTextDecoration ? '<div class="text-ellipsis"><small class="small">A kedvezményes ár ' + discountinfo + '-ig érvényes!</small></div>' : discountType && applyTextDecoration ? '<div class="text-ellipsis"><small class="small">A kedvezményes ár visszavonásig érvényes!</small></div>' : '')
+                                    + (description ? '<button class="leirasnyito" type="button">info</button>' : '')
+                                    + '</td>'
+                                    + '<td>' + (unitprice ? beautifyNum((className !== 'original-price') ? unitprice : finalPrice) : '') + '</td>'
+                                    + '<td>' + (unitprice ? beautifyNum(unit) : '') + '</td>'
+                                    + '<td></td>'
+                                    + '<td ><strong>' + beautifyNum(className !== 'original-price' ? (priceDescription.length ? priceDescription : (sum ? sum : 'Az ár tartalmazza')) : catalogprice) + '</strong></td>'
+                                    + '</tr>';
+                            }
+                        } else {
+                            if (pgroup !== group) {
+                                res += '<tr class="tc-groupheader">'
+                                    + '<td><strong>' + groupname + '</strong></td>'
+                                    + '<td></td>'
+                                    + '<td><input type="hidden" name="radioval" value="' + group + '"></td>'
+                                    + '<td></td>'
+                                    + '<td></td>'
+                                    + '</tr>';
+                            }
+                            var bbpClass = 'select-row ' + (pgroup !== group ? 'selected-row ' : '');
+                            res += '<tr' + (bbpClass.length ? ' class="' + bbpClass + '"' : '') + '>'
+                                + '<td>'
+                                + '<label class="label_radio bbp" for="prma' + index + '">'
+                                + '<input type="hidden" id="sprma' + index + '" value="' + sum_storno + '">'
+                                + '<input type="hidden" id="hprma' + index + '" value="' + sum + '">'
+                                + '<input ' + (pgroup !== group ? 'checked' : '') + ' type="radio" value="' + id + '" id="prma' + index + '" class="aaaa" name="' + group + '">'
+                                + '<span>' + finalName + '</span>'
+                                + '</label>'
+                                + (description ? '<button class="leirasnyito" type="button">info</button>' : '')
+                                + '</td>'
+                                + '<td>' + (unitprice ? beautifyNum(unitprice) : '') + '</td>'
+                                + '<td>' + (unitprice ? beautifyNum(unit) : '') + '</td>'
+                                + '<td>' + (amount ? 'x' + amount : '') + '</td>'
+                                + '<td' + (finalPrice ? ' data-originalprice="' + catalogprice + '"' : '') + '>' + (priceDescription.length ? priceDescription : beautifyNum(sum ? sum : group === '@INSURANCE' ? '' : 0)) + '</td>'
+                                + '</tr>';
+                        }
+                    } else {
+                        if (type != 3) {
+                            if (divisible && unitprice > 0) {
+                                res += '<tr>'
+                                    + (sum ? '<td>'
+                                        + '<label class="label_check fakultchk" for="prop' + index + '">'
+                                        + '<input type="hidden" id="sprop' + index + '" value="' + sum_storno + '">'
+                                        + '<input type="hidden" id="hprop' + index + '" value="' + sum + '">'
+                                        + '<input type="checkbox"value="' + id + '" name="optpricerow" id="prop' + index + '" class="aaaa">'
+                                        + '<span>' + name + '</span>'
+                                        + '</label>'
+                                        + (description ? '<button class="leirasnyito" type="button">info</button>' : '') + '</td>' : '<td>'
+                                        + '<input type="hidden" id="sprop' + index + '" value="' + sum_storno + '">'
+                                        + '<input type="hidden" id="hprop' + index + '" value="' + sum + '">'
+                                        + '<span>' + name + '</span>'
+                                        + (description ? '<button class="leirasnyito" type="button">info</button>' : '') + '</td>')
+                                    + '<td>' + (unitprice ? beautifyNum(unitprice) : '') + '</td>'
+                                    + '<td>' + (unitprice ? beautifyNum(unit) : '') + '</td>'
+                                    + '<td><div class="input-position clearfix">'
+                                    + '<button class="button-reset button-decrease button-medium button-round" type="button">-</button>'
+                                    + '<input name="optpricerow[' + id + ']" type="text" value="' + amount + '" data-unitstornoprice="' + Number(sum_storno / amount).toFixed(3) + '" data-unitprice="' + unitprice + '" data-min="1" data-max="' + amount + '" data-step="1" class="input-reset input-amount input-medium">'
+                                    + '<button class="button-reset button-increase button-medium button-round" type="button">+</button>'
+                                    + '</div></td>'
+                                    + '<td>' + (priceDescription.length ? priceDescription : (sum ? beautifyNum(sum) : '')) + '</td>'
+                                    + '</tr>';
+                            } else {
+                                if (unitprice < 0) {
+                                    res += '<tr class="' + className + '" >'
+                                        + (sum ? '<td>'
+                                            + '<label class="label_check fakultchk" for="prop' + index + '">'
+                                            + '<input type="hidden" id="sprop' + index + '" value="' + sum_storno + '">'
+                                            + '<input type="hidden" id="hprop' + index + '" value="' + sum + '">'
+                                            + '<input type="checkbox"value="' + id + '" name="optpricerow" id="prop' + index + '" class="aaaa">'
+                                            + '<span>' + name + '</span>'
+                                            + '</label>'
+                                            + (description ? '<button class="leirasnyito" type="button">info</button>' : '') + '</td>' : '<td>'
+                                            + '<input type="hidden" id="sprop' + index + '" value="' + sum_storno + '">'
+                                            + '<input type="hidden" id="hprop' + index + '" value="' + sum + '">'
+                                            + '<span>' + name + '</span>'
+                                            + (description ? '<button class="leirasnyito" type="button">info</button>' : '') + '</td>')
+                                        + '<td>' + (unitprice ? beautifyNum(unitprice) : '') + '</td>'
+                                        + '<td>' + (unitprice ? beautifyNum(unit) : '') + '</td>'
+                                        + '<td>' + (amount ? 'x' + amount : '') + '</td>'
+                                        + '<td data-originalprice="' + finalPrice + '">' + (priceDescription.length ? priceDescription : (sum ? beautifyNum(sum) : '')) + '</td>'
+                                        + '</tr>';
+                                } else {
+                                    if (group.charAt(0) === '@') {
+                                        res += '<tr class="tc-facultheader">'
+                                            + '<td>'
+                                            + '<label class="label_check fakultchk" for="prop' + index + '">'
+                                            + '<input type="hidden" id="sprop' + index + '" value="' + sum_storno + '">'
+                                            + '<input type="hidden" id="hprop' + index + '" value="' + sum + '">'
+                                            + '<input type="checkbox"value="' + id + '" name="optpricerow" id="prop' + index + '" class="aaaa">'
+                                            + '<span>' + name + '</span>'
+                                            + '</label>'
+                                            + (description ? '<button class="leirasnyito" type="button">info</button>' : '') + '</td>'
+                                            + '<td>' + (unitprice ? beautifyNum(unitprice) : '') + '</td>'
+                                            + '<td>' + (unitprice ? beautifyNum(unit) : '') + '</td>'
+                                            + '<td>' + (amount ? 'x' + amount : '') + '</td>'
+                                            + '<td>' + (priceDescription.length ? priceDescription : (sum ? beautifyNum(sum) : 'Helyszínen foglalható')) + '</td>'
+                                            + '</tr>';
+                                    } else {
+                                        res += '<tr class="price-detail-row">'
+                                            + '<td><span>' + name + '</span>'
+                                            + '</td>'
+                                            + '<td>' + beautifyNum(unitprice) + '</td>'
+                                            + '<td>' + beautifyNum(unit) + '</td>'
+                                            + '<td>' + 'x' + amount + '</td>'
+                                            + '<td>' + (priceDescription.length ? priceDescription : beautifyNum(sum)) + '</td>'
+                                            + '</tr>';
+                                    }
+                                }
+                            }
+                        } else {
+                            res += '<tr class="price-detail-row">'
+                                + '<td><span>' + name + '</span></td>'
+                                + '<td>' + beautifyNum(unitprice) + '</td>'
+                                + '<td>' + beautifyNum(unit) + '</td>'
+                                + '<td>' + 'x' + amount + '</td>'
+                                + '<td>' + (priceDescription.length ? priceDescription : beautifyNum(sum)) + '</td>'
+                                + '</tr>';
+                        }
+                    }
+                    if (description.length && className !== 'original-price' && group.charAt(0) === '@') {
+                        var tempDiv = document.createElement('div');
+                        tempDiv.innerHTML = description;
+                        var fonts = tempDiv.getElementsByTagName('font');
+                        if (fonts.length) {
+                            for (var i = 0, fmax = fonts.length; i < fmax; i++) {
+                                fonts[i].outerHTML = fonts[i].innerHTML;
+                            }
+                        }
+                        var all = tempDiv.getElementsByTagName('*');
+                        if (all.length) {
+                            for (var j = 0, amax = all.length; j < amax; j++) {
+                                var elem = all[j];
+                                elem.removeAttribute('style');
+                                elem.removeAttribute('id');
+                                elem.removeAttribute('class');
+                                elem.removeAttribute('name');
+                            }
+                        }
+                        res += '<tr class="price-description">'
+                            + '<td colspan="5">' + tempDiv.innerHTML
+                            + '</td>'
+                            + '</tr>';
+                    }
+                    return res;
+                }
+
+                function verifyTreshold(oP, dP, t) {
+                    var originalPrice = parseInt(String(oP).replace(/\./g, ''), 10),
+                        discount = originalPrice - parseInt(String(dP).replace(/\./g, ''), 10) || 0,
+                        tresholds = t;
+                    for (var i = 0, len = tresholds.length; i < len; i++) {
+                        var minLimit = tresholds[i][0],
+                            maxLimit = tresholds[i][1] === -1 ? originalPrice + 1 : tresholds[i][1],
+                            dTreshold = tresholds[i][2] < 1 ? originalPrice * tresholds[i][2] : tresholds[i][2];
+                        if (dP >= minLimit && dP <= maxLimit && discount > dTreshold) {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+                $(xml).find('price').each(function (index) {
+                    var self = $(this),
+                        base = {};
+                    base.id = self.find('id').text(), base.name = self.find('name').text(), base.unit = self.find('unit').text(), base.unitprice = parseInt(self.find('unitprice').text(), 10) || 0, base.catalogunitprice = parseInt(self.find('catalogprice').text(), 10) || 0, base.catalogsum = parseInt(self.find('catalogsum').text(), 10) || 0, base.catalogsumStorno = parseInt(self.find('cstorno').text(), 10) || 0, base.sum = parseInt(self.find('sum').text(), 10) || 0, base.sum_storno = Number(self.find('storno').text()) || 0, base.amount = parseInt(self.find('amount').text(), 10) || 0, base.group = self.find('group').text(), base.type = parseInt(self.find('type').text(), 10) || 0, base.groupname = self.find('groupname').text(), base.mandatory = self.find('mandatory').text() === 'true', base.description = self.find('description').text(), base.selected = self.find('selected').text() === 'true', base.divisible = self.find('divisible').text() === 'true', base.discountType = parseInt(self.find('discount').text(), 10) || 0, base.discountInfo = self.find('discountend').text(), base.priceDescription = self.find('priceDescription').text(), priceTreshold = [
+                        [0, 49990, .0485],
+                        [50000, -1, 9999]
+                    ];
+                    console.log(base);
+                    if (base.discountType && (base.catalogunitprice > base.unitprice)) {
+                        if (base.group !== '@INSURANCE' && verifyTreshold(base.catalogsum, base.sum, priceTreshold) && base.group.indexOf('CHILD') === -1) {
+                            htmlTable += createRow(index, base, {
+                                'finalPrice': base.catalogunitprice,
+                                'className': 'original-price',
+                                'applyTextDecoration': false,
+                                'calculateDiscountPrice': 0,
+                                'discountType': base.discountType
+                            });
+                            htmlTable += createRow(index, base, {
+                                'finalprice': base.unitprice,
+                                'className': 'extra-discount-price',
+                                'applyTextDecoration': true,
+                                'calculateDiscountPriceFrom': base.catalogsum,
+                                'discountType': base.discountType
+                            });
+                        } else {
+                            htmlTable += createRow(index, base, {
+                                'finalprice': base.unitprice,
+                                'className': '',
+                                'applyTextDecoration': false,
+                                'calculateDiscountPriceFrom': base.catalogsum,
+                                'discountType': base.discountType
+                            });
+                        }
+                    } else {
+                        if (base.group === '@INSURANCE') {
+                            base.groupname = "Utasbiztosítás";
+                            insuranceTable += createRow(index, base, {});
+                        } else {
+                            if (base.sum < 0) {
+                                htmlTable += createRow(index, base, {
+                                    'finalprice': 0,
+                                    'className': 'calculate-discount discount-negative',
+                                    'applyTextDecoration': false,
+                                    'calculateDiscountPrice': 0,
+                                    'discountType': 0
+                                });
+                            } else {
+                                htmlTable += createRow(index, base, {});
+                            }
+                        }
+                    }
+                    pgroup = base.group;
+                    !--elementsNum ? htmlTable += insuranceTable : null;
+                });
+                if (calculateStorno) {
+                    htmlTable += '<tr id="stornorow" class="extra-discount-price discount-2">'
+                        + '<td>'
+                        + '<label class= "label_check fakultchk" for= "stornoprice">'
+                        + '<input type="hidden" id="sstornoprice" value="0">'
+                        + '<input type="hidden" id="hstornoprice" value="0">'
+                        + '<input type="checkbox" value="stornoprice" name="optpricerow" id="stornoprice" class="aaaa">'
+                        + '<span>Sztornóbiztosítás összesen</span>'
+                        + '</label >'
+                        + '</td > '
+                        + '<td></td>'
+                        + '<td></td>'
+                        + '<td></td>'
+                        + '<td id="stornopricesum">0</td>'
+                        + '</tr>'
+                        + '<tr class="price-description"><td colspan="5">'
+                        + 'Amennyiben Ön <strong>NEM kér sztornóbiztosítást</strong>, a biztosító jogos egészségügyi indok esetén SEM fogja visszatéríteni a biztosított szolgáltatások 85%-t!<br>'
+                        + '<strong>Így Önt körülbelül <var id="estimateddamage"></var> Ft-t veszteség érheti</strong> a meg nem kötött biztosítás miatt.<br><br>'
+                        + 'Amennyiben ezt Ön nem szeretné, kérjük jelölje be a sztornóbiztosítást, mely csupán <var id="estimatedstorno"></var> Ft!<br><br>'
+                        + 'Ha Ön a foglalással egy időben köti meg a sztornóbiztosítást és az utasbiztosítás Premium vagy Privileg módozatát, akkor a biztosító <strong>a biztosított szolgáltatások 100%-t téríti vissza.</strong> Ez a szolgáltatás Classic utasbiztosítás esetén nem érvényes!<br>'
+                        + 'Az így kötött biztosítás kiterjed a COVID-19 járvány miatti károkra is. A pontos feltételekről a biztosító oldalán tájékozódhat: <a href="https://colonnade.hu/hirek/gyakori-kerdesek-es-valaszok-az-utasbiztositas-koronavirust-covid-19-erinto-felteteleirol-2021-marcius/" target="_blank" nofollow>colonnade.hu/gyakori-kerdesek</a><br><br>'
+                        + '<strong>FONTOS!</strong> A fenti adatok tájékoztató jellegűek, a tényleges visszatérítési értéket a biztosító saját hatáskörben állapítja meg. </td></tr>';
+                }
+                $('#pricetable').html(htmlTable);
+                setupLabel();
+                $('#fakultativok .label_check.fakultchk').each(function (index, element) {
+                    var self = $(element),
+                        state = self.hasClass('c_on'),
+                        selfId = self.closest('.card').find('.cardHeader').text().trim(),
+                        dest = $('#kalkulacioarak .label_check.fakultchk span:contains(' + selfId + ')').closest('label').find('input.aaaa');
+                    if (dest.length) {
+                        dest.prop('checked', state);
+                        state ? dest.closest('.label_check.fakultchk').addClass('c_on') : dest.closest('.label_check.fakultchk').removeClass('c_on');
+                        calculate();
+                    }
+                });
+                $('.label_check, .label_radio, .label_checksmall').on('click', function () {
+                    $('#pricetable .selected-row').removeClass('selected-row');
+                    $('#pricetable input:checked').closest('tr').addClass('selected-row');
+                    setupLabel();
+                    calculate();
+                });
+                calculate();
+                $('#respons-kalkulacioarak').hide();
+                $('.kalkulacio-fourth').slideDown();
+                $('#stornorow + tr.price-description').slideToggle(0)
+            }
+        });
+        $('.kalkulacio-third .kalkulaciooverlay').show();
+        var valmit = $('option:selected', this).text();
+        setTimeout(function () {
+            $('.kalkulacio-third').addClass('readystate').find('.kalkulaciooverlay .readytext').text(valmit);
+        }, 10);
+    });
+    $('#contentwrapper').on('change', '.label_check.fakultchk', function () {
+        var self = $(this),
+            isInCalculation = self.closest('#kalkulaciowrapper').length,
+            state = self.hasClass('c_on'),
+            selfId = isInCalculation ? self.text().trim() : self.closest('.card').find('.cardHeader').text().trim(),
+            dest = isInCalculation ? $('#fakultativok .cardHeader:contains(' + selfId + ')').closest('.card').find('.checkInOptProgram') : $('#kalkulacioarak .label_check.fakultchk span:contains(' + selfId + ')').closest('.label_check.fakultchk').find('input.aaaa');
+        if (dest.length) {
+            dest.prop('checked', state);
+            state ? dest.closest('.label_check.fakultchk').addClass('c_on') : dest.closest('.label_check.fakultchk').removeClass('c_on');
+            calculate();
+        }
+    });
+    $('.kalkulacio-first .modositasbt').on('click', modosit1);
+    $('.kalkulacio-second .modositasbt').on('click', modosit2);
+    $('.kalkulacio-third .modositasbt').on('click', modosit3);
+    detailCallback();
+});
+
+function checkDisabledDays() {
+    var lengths = $.map($('#phlist > li'), function (element) {
+        return element.id
+    });
+    var firstActiveDayList = {};
+    var firstActiveDay;
+    for (var lindex = 0, len = lengths.length; lindex < len; lindex++) {
+        firstActiveDayList[lengths[lindex]] = {
+            'd': 0,
+            'l': 0
+        };
+    }
+    for (var property in aktivak) {
+        if (aktivak.hasOwnProperty(property) && aktivak[property][0]) {
+            var date = property.slice(0, 6),
+                tripLength = property.slice(6, 10);
+            if (firstActiveDayList[tripLength].d) {
+                if (date < firstActiveDayList[tripLength].d) {
+                    firstActiveDayList[tripLength] = {
+                        'd': date,
+                        'l': tripLength
+                    };
+                }
+            } else {
+                firstActiveDayList[tripLength] = {
+                    'd': date,
+                    'l': tripLength
+                };
+            }
+        }
+    }
+    for (var mindex = 0; mindex < lengths.length; mindex++) {
+        if (firstActiveDayList[lengths[mindex]].l) {
+            firstActiveDay = {
+                'd': firstActiveDayList[lengths[mindex]].d,
+                'l': firstActiveDayList[lengths[mindex]].l
+            };
+            break;
+        }
+    }
+    if (!$('#datumbox #phlist #' + firstActiveDay.l).hasClass('selected')) {
+        $('#datumbox #phlist #' + firstActiveDay.l + ' a').trigger('click');
+    }
+    var firstActiveMonth = firstActiveDay.d.slice(0, 4);
+    if (!$('#datumbox #monthslider #mo20' + firstActiveMonth).hasClass('selected')) {
+        $('#datumbox #monthslider #mo20' + firstActiveMonth + ' a').trigger('click');
+    }
+}
+
+function modosit1() {
+    $('.kalkulacio-first .kalkulaciooverlay, .kalkulacio-second .kalkulaciooverlay').delay(300).hide()
+    $('.kalkulacio-first, .kalkulacio-second, .kalkulacio-third, .kalkulacio-fourth').removeClass('readystate');
+    $('.kalkulacio-second, .kalkulacio-third, .kalkulacio-fourth').slideUp();
+    $('.kalkulacio-third .kalkulaciooverlay').hide();
+    $('#roomSelect').html('<option value=0>Kérjük válasszon!</option>').trigger('change');
+}
+
+function modosit2() {
+    $('.kalkulacio-second .kalkulaciooverlay, .kalkulacio-third .kalkulaciooverlay').delay(300).hide()
+    $('.kalkulacio-second, .kalkulacio-third, .kalkulacio-fourth').removeClass('readystate');
+    $('.kalkulacio-third, .kalkulacio-fourth').slideUp();
+    $('.kalkulacio-third .kalkulaciooverlay').hide();
+    $('#roomSelect').html('<option value=0>Kérjük válasszon!</option>').trigger('change');
+}
+
+function modosit3() {
+    $('#pricetable tr').remove();
+    $('.kalkulacio-third .kalkulaciooverlay').delay(300).hide();
+    $('.kalkulacio-third, .kalkulacio-fourth').removeClass('readystate');
+    $('.kalkulacio-fourth').slideUp();
+    $('.kalkulacio-third .kalkulaciooverlay').hide();
+    $('#roomSelect option').first().attr('selected', true);
+    $('#roomSelect').trigger('change');
+}
+
+function updateRoomSelect() {
+    $('#roomSelect').each(function () {
+        var self = $(this),
+            title = $('option:selected', this).text();
+        self.css({
+            'z-index': 10,
+            'opacity': 0,
+            '-khtml-appearance': 'none',
+            'height': '36px'
+        }).after('<span class="select bsin triptbs">' + title + '</span>').change(function () {
+            var val = $('option:selected', this).text();
+            if (val != 'Kérjük válasszon!') {
+                $(this).next().css({
+                    fontWeight: 'normal',
+                    color: '#222',
+                    fontStyle: 'normal',
+                    fontWeight: 'bold'
+                }).text(val);
+            } else {
+                $(this).next().css({
+                    fontWeight: 'normal',
+                    color: '#a9a9a9',
+                    fontStyle: 'normal'
+                }).text(val);
+            }
+        });
+    });
+}
+
+function calculate() {
+    var sum = parseInt(basePrice, 10),
+        ssum = parseFloat(basePriceStorno);
+    var thoulsadseparatorRegexp = /\B(?=(\d{3})+(?!\d))/g;
+    $('#foglalas input.aaaa:checked').filter(':not(#stornoprice)').each(function () {
+        var self = $(this),
+            name = '#h' + self.attr('id'),
+            name2 = '#s' + self.attr('id');
+        sum += parseInt($(name).val(), 10);
+        ssum += parseFloat($(name2).val());
+    });
+    ssum = parseInt((Math.ceil(ssum / 5)) * 5);
+    if (calculateStorno) {
+        var isStornoChecked = $('#stornoprice').is(':checked');
+        if (isStornoChecked) {
+            $('#stornorow').removeClass('extra-discount-price discount-2');
+        } else {
+            $('#stornorow').addClass('extra-discount-price discount-2');
+        }
+        $('#sstornoprice').val(isStornoChecked ? ssum : 0)
+        $('#stornopricesum').html(isStornoChecked ? String(ssum).replace(thoulsadseparatorRegexp, '.') : 0);
+        if ($('#stornorow').is(':hidden')) {
+            $('#stornorow').show()
+        };
+        var totalPriceSum = isStornoChecked ? sum + ssum : sum;
+        $('#pricesum').text(String(totalPriceSum).replace(thoulsadseparatorRegexp, '.') + ' Ft');
+        var stornobase = sum + ssum - (parseInt($('.table-calc tr td:contains(Foglalási díj),.table-calc tr td:contains(Buszos foglalási díj)').closest('tr').find('td:nth-of-type(5)').text().replace(/\./ig, ''), 10) + parseInt($('.table-calc tr td .bbp input.aaaa:checked').closest('tr').find('td:nth-of-type(5)').text().replace(/\./ig, '') || 0, 10))
+        $('#estimateddamage').text(String(Math.ceil(stornobase * .85)).replace(thoulsadseparatorRegexp, '.'));
+        $('#estimatedstorno').text(String(ssum).replace(thoulsadseparatorRegexp, '.'))
+    } else {
+        $('#pricesum').text(String(sum).replace(thoulsadseparatorRegexp, '.') + ' Ft');
+    }
+    discountAmount = 0;
+    $('.table-calc tr.selected-row td[data-originalprice], .table-calc tr.extra-discount-price td[data-originalprice]').each(function () {
+        var self = $(this);
+        if (self.length) {
+            discountAmount -= Math.abs(self.data('originalprice') - parseInt(self.text().replace(/\./g, '')));
+        }
+    });
+    if (discountAmount) {
+        if ($('#totalDiscountRow').length) {
+            $('#totalDiscount').html(String(discountAmount).replace(thoulsadseparatorRegexp, '.') + ' Ft');
+            $('#totalDiscountRow').show();
+        } else {
+            $('<tr id="totalDiscountRow" class="total-discount-price">'
+                + '<td><strong>Kedvezmény összesen:</strong></td>'
+                + '<td></td>'
+                + '<td></td>'
+                + '<td></td>'
+                + '<td id="totalDiscount">' + String(discountAmount).replace(thoulsadseparatorRegexp, '.')
+                + ' Ft</td>'
+                + '</tr>').appendTo('#pricetable');
+        }
+    } else {
+        $('#totalDiscountRow').hide();
+    }
+}
+
+function setupLabel2() {
+    if ($('.label_radio2 input').length) {
+        $('.label_radio2').removeClass('r_on2').end().find('input:checked').closest('label').addClass('r_on2').end().find('input:disabled').closest('label').addClass('r_dis2');
+    }
+}
+
+(function (d, s, id) {
+    var js, fjs = d.getElementsByTagName(s)[0];
+    if (d.getElementById(id)) return;
+    js = d.createElement(s);
+    js.id = id;
+    js.src = "//connect.facebook.net/hu_HU/all.js#xfbml=1&appId=439736079449209";
+    fjs.parentNode.insertBefore(js, fjs);
+}(document, 'script', 'facebook-jssdk'));
+window.___gcfg = {
+    lang: 'hu'
+};
+(function () {
+    var po = document.createElement('script');
+    po.type = 'text/javascript';
+    po.async = true;
+    po.src = 'https://apis.google.com/js/platform.js';
+    var s = document.getElementsByTagName('script')[0];
+    s.parentNode.insertBefore(po, s);
+})();
